@@ -5,6 +5,8 @@ import {
     Channel,
     ChannelService,
     ConfigService,
+    Country,
+    CountryService,
     Customer,
     ForbiddenError,
     ID,
@@ -23,6 +25,8 @@ import {
     TransactionalConnection,
     User,
     UserInputError,
+    Zone,
+    ZoneService,
 } from '@vendure/core';
 import { Permission } from '@vendure/common/lib/generated-types';
 import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
@@ -33,6 +37,7 @@ import {
     KINSHASA_SHIPPING_CODE,
     courierPermission,
     detectCommune,
+    normText,
     phoneE164,
     phoneKey,
 } from './constants';
@@ -103,6 +108,8 @@ export class TokeService {
         private administratorService: AdministratorService,
         private requestContextService: RequestContextService,
         private configService: ConfigService,
+        private countryService: CountryService,
+        private zoneService: ZoneService,
     ) {}
 
     /** Contexte « super-admin » pour les tâches automatiques (création du rôle livreur, etc.). */
@@ -205,6 +212,45 @@ export class TokeService {
 
         // 3) Rôle « Livreur »
         await this.getOrCreateCourierRole(ctx, channelIds);
+
+        // 4) Pays « RD Congo » (CD), nécessaire pour les adresses de livraison
+        await this.ensureCongo(ctx);
+    }
+
+    private async ensureCongo(ctx: RequestContext) {
+        const countryRepo = this.connection.getRepository(ctx, Country);
+        let cd = await countryRepo.findOne({ where: { code: 'CD' } });
+        if (!cd) {
+            cd = await this.countryService.create(ctx, {
+                code: 'CD',
+                enabled: true,
+                translations: [
+                    { languageCode: LanguageCode.fr, name: 'RD Congo' },
+                    { languageCode: LanguageCode.en, name: 'DR Congo' },
+                ],
+            });
+            this.logger.log('Pays « RD Congo » créé');
+        } else if (!cd.enabled) {
+            await countryRepo.update({ id: cd.id }, { enabled: true });
+        }
+        // L’ajouter aux zones (taxe / livraison) par défaut des canaux, sinon l’adresse est refusée.
+        const channels = await this.connection
+            .getRepository(ctx, Channel)
+            .find({ relations: ['defaultShippingZone', 'defaultTaxZone'] });
+        const zoneIds = new Set<string>();
+        for (const c of channels) {
+            if (c.defaultShippingZone) zoneIds.add(String(c.defaultShippingZone.id));
+            if (c.defaultTaxZone) zoneIds.add(String(c.defaultTaxZone.id));
+        }
+        for (const zoneId of zoneIds) {
+            const zone = await this.connection
+                .getRepository(ctx, Zone)
+                .findOne({ where: { id: zoneId }, relations: ['members'] });
+            if (zone && !zone.members.some(m => String(m.id) === String(cd!.id))) {
+                await this.zoneService.addMembersToZone(ctx, { zoneId: zone.id, memberIds: [cd.id] });
+                this.logger.log(`RD Congo ajoutée à la zone « ${zone.name} »`);
+            }
+        }
     }
 
     private async getOrCreateCourierRole(ctx: RequestContext, channelIds?: ID[]) {
@@ -269,7 +315,10 @@ export class TokeService {
                 null,
             customerName,
             customerPhone: addr.phoneNumber || order.customer?.phoneNumber || '',
-            address: [addr.streetLine1, addr.city].filter(Boolean).join(', '),
+            address:
+                addr.city && !normText(addr.streetLine1).includes(normText(addr.city))
+                    ? [addr.streetLine1, addr.city].filter(Boolean).join(', ')
+                    : addr.streetLine1 || addr.city || '',
             commune: addr.city || detectCommune(addr.streetLine1) || null,
             landmark: addr.streetLine2 || null,
             note: cf.customerNote ?? null,

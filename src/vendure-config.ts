@@ -15,6 +15,8 @@ import { TokePlugin } from './plugins/toke/toke.plugin';
 
 const IS_DEV = process.env.APP_ENV === 'dev';
 const serverPort = +process.env.PORT || 3000;
+// Adresse de l'app Toke (pour les liens dans les e-mails, ex. « mot de passe oublié »)
+const STOREFRONT_URL = (process.env.STOREFRONT_URL || 'https://toke-black.vercel.app').replace(/\/$/, '');
 
 export const config: VendureConfig = {
     apiOptions: {
@@ -104,10 +106,10 @@ export const config: VendureConfig = {
             globalTemplateVars: {
                 // The following variables will change depending on your storefront implementation.
                 // Here we are assuming a storefront running at http://localhost:8080.
-                fromAddress: '"example" <noreply@example.com>',
-                verifyEmailAddressUrl: 'http://localhost:8080/verify',
-                passwordResetUrl: 'http://localhost:8080/password-reset',
-                changeEmailAddressUrl: 'http://localhost:8080/verify-email-address-change'
+                fromAddress: process.env.EMAIL_FROM || '"Toke" <noreply@toke.app>',
+                verifyEmailAddressUrl: `${STOREFRONT_URL}/verify`,
+                passwordResetUrl: `${STOREFRONT_URL}/password-reset`,
+                changeEmailAddressUrl: `${STOREFRONT_URL}/verify-email-address-change`
             },
         }),
         DashboardPlugin.init({

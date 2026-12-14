@@ -30,7 +30,6 @@ export const COMMUNE_TO_ZONE: Record<string, KinZone> = {
     lingwala: 'A',
     kintambo: 'A',
     barumbu: 'A',
-    kinshasa: 'A',
 
     kalamu: 'B',
     bandalungwa: 'B',

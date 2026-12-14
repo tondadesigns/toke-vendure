@@ -1,7 +1,8 @@
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { Allow, Ctx, ID, Permission, RequestContext, Transaction } from '@vendure/core';
+import { Allow, Ctx, ID, Permission, RequestContext, Transaction, TransactionalConnection } from '@vendure/core';
 import gql from 'graphql-tag';
 import { courierPermission } from './constants';
+import { quoteDelivery } from './kinshasa-shipping.calculator';
 import { TokeService } from './toke.service';
 
 const sharedTypes = gql`
@@ -115,7 +116,16 @@ export const shopApiExtensions = gql`
         deliveredAt: DateTime
     }
 
+    type TokeDeliveryQuote {
+        deliveryFeeUSD: Float!
+        serviceFeeUSD: Float!
+        clientCommune: String
+        restaurantCommune: String
+    }
+
     extend type Query {
+        "Estimation des frais de livraison + service pour le restaurant (canal) courant"
+        tokeDeliveryQuote(address: String!, commune: String): TokeDeliveryQuote!
         "Suivi d’une commande avec son code et le téléphone utilisé pour la commander"
         tokeTrackOrder(code: String!, phone: String!): TokeOrderTracking
         "Vrai si aucun compte client n’utilise déjà ce numéro"
@@ -221,11 +231,19 @@ export class TokeAdminResolver {
 
 @Resolver()
 export class TokeShopResolver {
-    constructor(private toke: TokeService) {}
+    constructor(
+        private toke: TokeService,
+        private connection: TransactionalConnection,
+    ) {}
 
     @Query()
     tokeTrackOrder(@Ctx() ctx: RequestContext, @Args() args: { code: string; phone: string }) {
         return this.toke.trackOrder(ctx, args.code, args.phone);
+    }
+
+    @Query()
+    tokeDeliveryQuote(@Ctx() ctx: RequestContext, @Args() args: { address: string; commune?: string }) {
+        return quoteDelivery(ctx, this.connection, { city: args.commune, streetLine1: args.address });
     }
 
     @Query()
