@@ -1,4 +1,24 @@
-# my-shop
+# Toke — serveur Vendure
+
+## Fonctions Toke (`src/plugins/toke`)
+
+- **Paiement à la livraison** (`cash-on-delivery`) : la commande est acceptée tout de suite, le paiement est réglé quand le livreur confirme l’encaissement.
+- **Frais de livraison par zones de Kinshasa** + 1 $ de frais de service (mode de livraison `toke-livraison-kinshasa`). La zone du restaurant vient du champ « commune » du vendeur (Seller), celle du client du champ `city` de l’adresse.
+- **Livreurs** : comptes administrateur avec le rôle « Livreur » (permission `TokeCourier`), qui ne voient que leurs propres courses.
+- **Suivi de commande** côté client : `tokeTrackOrder(code, phone)`.
+- **Connexion client par téléphone** : `authenticate(input: { phone: { phone, password } })`.
+- **Webhook « nouvelle commande »** si `TOKE_NEW_ORDER_WEBHOOK_URL` est défini.
+
+Le mode de paiement, le mode de livraison et le rôle « Livreur » sont créés automatiquement au démarrage et ajoutés à chaque canal (restaurant).
+
+### API admin ajoutée
+`tokeDispatchBoard`, `tokeCouriers`, `tokeCourierCash`, `tokeSetRestaurantStatus`, `tokeAssignCourier`, `tokeCancelOrder`, `tokeCreateCourier`, `tokeSetCourierActive`, `tokeResetCourierPassword`, `tokeEnsureSetup`, et pour les livreurs `tokeMyDeliveries`, `tokeCourierUpdate`.
+
+### Sécurité
+Le fichier `.env` ne doit plus être dans Git (voir `.env.example`). Les variables de production se définissent dans Railway.
+
+---
+
 
 This project was generated with [`@vendure/create`](https://github.com/vendurehq/vendure/tree/master/packages/create).
 
