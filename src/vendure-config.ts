@@ -1,6 +1,3 @@
-// TEST GIT
-
-
 import {
     dummyPaymentHandler,
     DefaultJobQueuePlugin,
@@ -14,9 +11,12 @@ import { DashboardPlugin } from '@vendure/dashboard/plugin';
 import { GraphiqlPlugin } from '@vendure/graphiql-plugin';
 import 'dotenv/config';
 import path from 'path';
+import { TokePlugin } from './plugins/toke/toke.plugin';
 
 const IS_DEV = process.env.APP_ENV === 'dev';
 const serverPort = +process.env.PORT || 3000;
+// Adresse de l'app Toke (pour les liens dans les e-mails, ex. « mot de passe oublié »)
+const STOREFRONT_URL = (process.env.STOREFRONT_URL || 'https://toke-black.vercel.app').replace(/\/$/, '');
 
 export const config: VendureConfig = {
     apiOptions: {
@@ -57,19 +57,22 @@ export const config: VendureConfig = {
     // When adding or altering custom field definitions, the database will
     // need to be updated. See the "Migrations" section in README.md.
     customFields: {
+    // Les champs « livreur », « note client », etc. sont ajoutés par TokePlugin.
     Order: [
-    { name: 'restaurantStatus', type: 'string', defaultValue: 'received', public: true },
-    { name: 'prepMinutes', type: 'int', defaultValue: 20, public: true },
+    // « readonly » : visibles par le client, mais modifiables seulement par le serveur
+    // (sinon n'importe quel client pourrait marquer sa commande « livrée »).
+    { name: 'restaurantStatus', type: 'string', defaultValue: 'received', public: true, readonly: true },
+    { name: 'prepMinutes', type: 'int', defaultValue: 20, public: true, readonly: true },
 
     // Tookan integration
-    { name: 'tookanTaskId', type: 'string', nullable: true, public: true },
-    { name: 'deliveryStatus', type: 'string', defaultValue: 'not_started', public: true },
-    { name: 'trackingUrl', type: 'string', nullable: true, public: true },
+    { name: 'tookanTaskId', type: 'string', nullable: true, public: true, readonly: true },
+    { name: 'deliveryStatus', type: 'string', defaultValue: 'not_started', public: true, readonly: true },
+    { name: 'trackingUrl', type: 'string', nullable: true, public: true, readonly: true },
 
     // Timestamps (optionnel mais très utile)
-    { name: 'acceptedAt', type: 'datetime', nullable: true, public: true },
-    { name: 'readyAt', type: 'datetime', nullable: true, public: true },
-    { name: 'deliveredAt', type: 'datetime', nullable: true, public: true },
+    { name: 'acceptedAt', type: 'datetime', nullable: true, public: true, readonly: true },
+    { name: 'readyAt', type: 'datetime', nullable: true, public: true, readonly: true },
+    { name: 'deliveredAt', type: 'datetime', nullable: true, public: true, readonly: true },
   ],
 
   // Pour stocker infos resto utiles (adresse pickup, tel, commission)
@@ -81,6 +84,7 @@ export const config: VendureConfig = {
   ],
     },
     plugins: [
+        TokePlugin,
         GraphiqlPlugin.init(),
         AssetServerPlugin.init({
             route: 'assets',
@@ -102,10 +106,10 @@ export const config: VendureConfig = {
             globalTemplateVars: {
                 // The following variables will change depending on your storefront implementation.
                 // Here we are assuming a storefront running at http://localhost:8080.
-                fromAddress: '"example" <noreply@example.com>',
-                verifyEmailAddressUrl: 'http://localhost:8080/verify',
-                passwordResetUrl: 'http://localhost:8080/password-reset',
-                changeEmailAddressUrl: 'http://localhost:8080/verify-email-address-change'
+                fromAddress: process.env.EMAIL_FROM || '"Toke" <noreply@toke.app>',
+                verifyEmailAddressUrl: `${STOREFRONT_URL}/verify`,
+                passwordResetUrl: `${STOREFRONT_URL}/password-reset`,
+                changeEmailAddressUrl: `${STOREFRONT_URL}/verify-email-address-change`
             },
         }),
         DashboardPlugin.init({
